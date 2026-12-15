@@ -6,7 +6,9 @@ import CoreMotion
 /// and decides LAND AHEAD vs TURNBACK OK.
 @MainActor
 final class FlightMonitor: NSObject, ObservableObject {
-    enum AltSource: String { case efis = "EFIS pressure alt", baro = "Phone baro", gps = "GPS altitude" }
+    enum AltSource: String {
+        case efis = "EFIS pressure alt", extGPS = "EFIS/sim GPS alt", baro = "Phone baro", gps = "Phone GPS alt"
+    }
 
     // Live state
     @Published private(set) var location: CLLocation?
@@ -140,7 +142,7 @@ final class FlightMonitor: NSObject, ObservableObject {
                              horizontalAccuracy: 10, verticalAccuracy: d.geoAltFt != nil ? 15 : -1,
                              course: d.trackTrue ?? -1, speed: (d.groundspeedKt ?? -1.94384) / 1.94384,
                              timestamp: Date())
-        positionSource = "EFIS GPS"
+        positionSource = "EFIS/sim GPS"
         process(loc)
     }
 
@@ -311,8 +313,9 @@ final class FlightMonitor: NSObject, ObservableObject {
     private func altitudeReadings() -> [(AltSource, Double)] {
         var r: [(AltSource, Double)] = []
         if settings.efisEnabled, efis.ownshipFresh, let pa = efis.pressureAltFt { r.append((.efis, pa)) }
+        if settings.efisEnabled, efis.ownshipFresh, let g = efis.geoAltFt { r.append((.extGPS, g)) }
         if let b = baroRawFt { r.append((.baro, b)) }
-        if let loc = location, loc.verticalAccuracy >= 0 { r.append((.gps, loc.altitude * 3.28084)) }
+        if let loc = phoneLocation, loc.verticalAccuracy >= 0 { r.append((.gps, loc.altitude * 3.28084)) }
         return r
     }
 

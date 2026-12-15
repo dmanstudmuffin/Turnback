@@ -26,6 +26,15 @@ struct EFISView: View {
                     """)
                 }
 
+                Section {
+                    row("This iPhone's IP", phoneIP, color: .primary)
+                    row("Listening on", "UDP 4000 (EFIS) and 49002 (FlightEvents/sim)")
+                } header: { Text("Flight simulator (FlightEvents, X-Plane)") } footer: {
+                    Text("""
+                    In FlightEvents, turn on its ForeFlight data broadcast and enter the IP above (not a broadcast address): iOS may block broadcast data for this app. Phone and PC must be on the same Wi-Fi. Set "Height source" below to confirm the sim altitude is being used, and arm with Simulate off: the sim's position, track and speed drive everything, including runway auto-detect.
+                    """)
+                }
+
                 Section("Status") {
                     row("Link", monitor.efisActive ? "Receiving" : (settings.efisEnabled ? "No data" : "Off"),
                         color: monitor.efisActive ? .green : .orange)
@@ -61,6 +70,10 @@ struct EFISView: View {
             .onChange(of: settings.efisDiscovery) { monitor.configureEFIS() }
             .onChange(of: settings.efisTargetIP) { monitor.configureEFIS() }
         }
+    }
+
+    private var phoneIP: String {
+        EFISLink.wifiAddress().map { EFISLink.ipString($0.0) } ?? "Not on Wi-Fi"
     }
 
     private var pos: String {

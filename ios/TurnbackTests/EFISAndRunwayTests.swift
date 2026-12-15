@@ -69,3 +69,20 @@ final class EFISAndRunwayTests: XCTestCase {
         XCTAssertEqual(rw?.lengthFt, 2500)
     }
 }
+
+final class ForeFlightSimTests: XCTestCase {
+    func testXGPSAndXATT() {
+        var d = EFISData()
+        ForeFlightSim.decode("XGPSMSFS,-122.30,47.45,150.0,270.5,51.4", into: &d)
+        ForeFlightSim.decode("XATTMSFS,268.0,7.5,-2.0", into: &d)
+        XCTAssertEqual(d.longitude, -122.30)
+        XCTAssertEqual(d.latitude, 47.45)
+        XCTAssertEqual(d.geoAltFt ?? 0, 492.1, accuracy: 0.1)
+        XCTAssertEqual(d.trackTrue, 270.5)
+        XCTAssertEqual(d.groundspeedKt ?? 0, 99.9, accuracy: 0.1)
+        XCTAssertEqual(d.deviceName, "MSFS")
+        XCTAssertEqual(d.headingDeg, 268)
+        XCTAssertEqual(d.pitchDeg, 7.5)
+        XCTAssertTrue(d.ownshipFresh)
+    }
+}

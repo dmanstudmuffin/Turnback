@@ -49,11 +49,26 @@ final class EFISLink: @unchecked Sendable {
     private var running = false
     private var lastDiscovery = Date.distantPast
 
-    func start(port: UInt16 = 4000) {
+    /// Port 4000: GDL90 from an EFIS / ADS-B box. Port 49002: ForeFlight simulator protocol
+    /// (XGPS/XATT text) from MSFS add-ons such as FlightEvents, X-Plane, etc.
+    func start() {
         lock.lock(); defer { lock.unlock() }
         guard !running else { return }
+        running = true
+        generation += 1
+        let gen = generation
+        for port: UInt16 in [4000, 49002] {
+            guard let s = Self.openSocket(port: port) else { continue }
+            let t = Thread { [weak self] in self?.loop(socket: s, generation: gen, sendsDiscovery: port == 4000) }
+            t.name = "EFISLink-\(port)"
+            t.qualityOfService = .userInitiated
+            t.start()
+        }
+    }
+
+    private static func openSocket(port: UInt16) -> Int32? {
         let s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-        guard s >= 0 else { return }
+        guard s >= 0 else { return nil }
         var yes: Int32 = 1
         let sz = socklen_t(MemoryLayout<Int32>.size)
         setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, sz)
@@ -69,14 +84,8 @@ final class EFISLink: @unchecked Sendable {
         let ok = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
-        guard ok == 0 else { close(s); return }
-        running = true
-        generation += 1
-        let gen = generation
-        let t = Thread { [weak self] in self?.loop(socket: s, generation: gen) }
-        t.name = "EFISLink"
-        t.qualityOfService = .userInitiated
-        t.start()
+        guard ok == 0 else { close(s); return nil }
+        return s
     }
 
     func stop() {
@@ -85,11 +94,11 @@ final class EFISLink: @unchecked Sendable {
 
     private func isCurrent(_ gen: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return running && generation == gen }
 
-    private func loop(socket fd: Int32, generation gen: Int) {
+    private func loop(socket fd: Int32, generation gen: Int, sendsDiscovery: Bool) {
         let capacity = 4096
         var buf = [UInt8](repeating: 0, count: capacity)
         while isCurrent(gen) {
-            if sendDiscovery, Date().timeIntervalSince(lastDiscovery) > 5 { discover(fd); lastDiscovery = Date() }
+            if sendsDiscovery, sendDiscovery, Date().timeIntervalSince(lastDiscovery) > 5 { discover(fd); lastDiscovery = Date() }
             var from = sockaddr_in()
             var fromLen = socklen_t(MemoryLayout<sockaddr_in>.size)
             let n = withUnsafeMutablePointer(to: &from) { fp in
@@ -151,6 +160,19 @@ final class EFISLink: @unchecked Sendable {
     // MARK: GDL90 framing
 
     private func handleDatagram(_ bytes: [UInt8], from ip: String) {
+        if bytes.first == UInt8(ascii: "X") {       // ForeFlight simulator protocol (plain text)
+            lock.lock()
+            data.packets += 1
+            data.lastPacket = Date()
+            data.sourceIP = ip
+            for line in (String(bytes: bytes, encoding: .utf8) ?? "").split(whereSeparator: \.isNewline) {
+                ForeFlightSim.decode(String(line), into: &data)
+            }
+            let snapshot = data
+            lock.unlock()
+            onUpdate?(snapshot)
+            return
+        }
         var frames: [[UInt8]] = []
         var cur: [UInt8] = []
         var inFrame = false, escape = false
@@ -253,6 +275,40 @@ enum GDL90 {
             }
         default:
             d.messageCounts[String(format: "ID 0x%02X", id), default: 0] += 1
+        }
+    }
+}
+
+/// ForeFlight simulator protocol (UDP 49002), as sent by FlightEvents, X-Plane and other sim tools:
+///   XGPS<sim>,<lon>,<lat>,<alt MSL metres>,<true track>,<groundspeed m/s>
+///   XATT<sim>,<true heading>,<pitch>,<roll>[,...]
+enum ForeFlightSim {
+    static func decode(_ line: String, into d: inout EFISData) {
+        let f = line.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let head = f.first else { return }
+        if head.hasPrefix("XGPS"), f.count >= 6,
+           let lon = Double(f[1]), let lat = Double(f[2]), let altM = Double(f[3]),
+           let trk = Double(f[4]), let gs = Double(f[5]) {
+            d.messageCounts["Sim XGPS", default: 0] += 1
+            d.latitude = lat
+            d.longitude = lon
+            d.geoAltFt = altM * 3.28084
+            d.trackTrue = trk < 0 ? trk + 360 : trk
+            d.groundspeedKt = gs * 1.94384
+            d.pressureAltFt = nil
+            d.verticalSpeedFPM = nil
+            let name = String(head.dropFirst(4))
+            if !name.isEmpty { d.deviceName = name }
+            d.lastOwnship = Date()
+        } else if head.hasPrefix("XATT"), f.count >= 4,
+                  let hdg = Double(f[1]), let pitch = Double(f[2]), let roll = Double(f[3]) {
+            d.messageCounts["Sim XATT", default: 0] += 1
+            d.headingDeg = hdg < 0 ? hdg + 360 : hdg
+            d.headingIsMagnetic = false
+            d.pitchDeg = pitch
+            d.rollDeg = roll
+        } else {
+            d.messageCounts["Sim " + String(head.prefix(8)), default: 0] += 1
         }
     }
 }

@@ -225,7 +225,7 @@ struct SensorStatusLine: View {
         case .denied, .restricted: return "Location OFF"
         default:
             guard let a = monitor.location?.horizontalAccuracy, a >= 0 else { return "No GPS" }
-            return monitor.positionSource == "EFIS GPS" ? "EFIS GPS" : "Phone GPS ±\(Int(a * 3.28084)) ft"
+            return monitor.positionSource == "EFIS/sim GPS" ? "EFIS/sim GPS" : "Phone GPS ±\(Int(a * 3.28084)) ft"
         }
     }
 
