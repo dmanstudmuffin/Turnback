@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Turnback</title>
+<meta name="description" content="Engine-failure turnback decision aid for a Van's RV-14A: live LAND AHEAD / TURNBACK OK from GPS, wind and density altitude.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Turnback">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{color-scheme:dark;--bg:#000;--card:#161618;--line:#2a2a2e;--ink:#f2f2f4;--dim:#9a9aa2;--blue:#0a64d8;--red:#d81e1e;--amber:#ffc400;--green:#22c55e;--purple:#7c3aed}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overflow-x:clip}
+body{padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
+main{padding:12px 14px;max-width:640px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+h1{font-size:28px;margin:6px 0 12px}h2{font-size:13px;color:var(--dim);font-weight:700;margin:18px 0 6px;text-transform:none}
+.warn{background:var(--amber);color:#000;font-weight:700;font-size:14px;padding:8px 10px;border-radius:10px;margin-bottom:8px}
+.simtag{background:var(--purple);font-weight:700;font-size:14px;text-align:center;padding:5px;border-radius:10px;margin-bottom:8px}
+#banner{border-radius:18px;min-height:150px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:12px;background:#3a3a3c;transition:background .2s}
+#bTitle{font:900 clamp(34px,11vw,50px)/1.05 ui-rounded,-apple-system,system-ui,sans-serif;letter-spacing:-.5px}
+#bSub{font-weight:600;font-size:19px;margin-top:4px}
+#banner.dark{color:#000}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.tile{background:var(--card);border-radius:14px;padding:9px 11px}
+.tile b{display:block;font-size:11px;color:var(--dim);font-weight:700}
+.tile span{font:700 27px/1.15 ui-rounded,-apple-system,system-ui;font-variant-numeric:tabular-nums}
+.tile i{font-style:normal;color:var(--dim);font-size:12px;margin-left:3px}
+.card{background:var(--card);border-radius:14px;padding:11px 12px;margin:8px 0}
+.row{display:flex;align-items:center;gap:10px}.row .grow{flex:1}
+.small{font-size:13px;color:var(--dim)}
+.ok{color:var(--green)}.man{color:#ff9f0a}.err{color:#ff9f0a}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:44px;padding:0 14px;background:#2c2c30;color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid #5ac8fa;outline-offset:2px}
+button.big{width:100%;font-size:20px;font-weight:800;min-height:56px;margin-top:6px}
+button.pri{background:var(--blue)}button.dan{background:#3a1416;color:#ff6b6b}
+button.go{background:var(--green);color:#000}button.stop{background:var(--red)}
+.step{display:flex;gap:6px}.step button{width:48px;font-size:22px;padding:0}
+#sensors{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;font-size:12px;color:var(--dim);margin-top:8px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0e0e10ee;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+nav button{flex:1;background:none;border-radius:0;min-height:58px;color:var(--dim);font-size:13px}
+nav button.on{color:#5ac8fa}
+.form .f{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.form .f:last-child{border-bottom:0}
+.form .f label{flex:1}
+.form input[type=text],.form input[type=number],.form input:not([type]){width:120px;font:inherit;font-size:16px;background:#0b0b0c;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px;text-align:right}
+.form input.wide{width:100%;text-align:left}
+.form .u{width:38px;color:var(--dim);font-size:13px}
+input[type=checkbox]{width:26px;height:26px;accent-color:var(--green)}
+.list .it{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.list .it:last-child{border-bottom:0}
+.list .it div{flex:1}.list .it button{min-height:40px;padding:0 10px;font-size:14px}
+.sheet{position:fixed;inset:0;background:#000b;display:none;align-items:flex-end;justify-content:center;z-index:5}
+.sheet.on{display:flex}
+.sheet>div{background:#101012;width:100%;max-width:640px;max-height:90vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+#disc{position:fixed;inset:0;background:#000;z-index:9;padding:calc(30px + env(safe-area-inset-top)) 22px 30px;display:none;overflow:auto}
+#disc.on{display:block}
+ol,ul{padding-left:20px;margin:6px 0}li{margin:4px 0}
+.big-num{font:900 54px/1 ui-rounded,-apple-system,system-ui;text-align:center;font-variant-numeric:tabular-nums;margin:6px 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <!-- FLY -->
+  <section class="view on" id="v-fly">
+    <div id="wTurn" class="warn" hidden>Turn loss not measured yet. Using the default.</div>
+    <div id="wAlt" class="warn" hidden>No GPS altitude yet. Height can't be shown.</div>
+    <div id="wSim" class="simtag" hidden>SIMULATION</div>
+    <div id="banner"><div id="bTitle">NOT ARMED</div><div id="bSub">Line up on the runway, then tap Arm</div></div>
+    <div class="grid">
+      <div class="tile"><b>HEIGHT AGL</b><span id="tAgl">--</span><i>ft</i></div>
+      <div class="tile"><b>NEED TO TURN</b><span id="tReq">--</span><i>ft AGL</i></div>
+      <div class="tile"><b>TO RUNWAY END</b><span id="tDist">--</span><i>nm</i></div>
+      <div class="tile"><b>GROUNDSPEED</b><span id="tGs">--</span><i>kt</i></div>
+      <div class="tile"><b>PLANNED TURN ALT</b><span id="tPlan">--</span><i>ft AGL</i></div>
+      <div class="tile"><b>RETURN GS</b><span id="tRet">--</span><i>kt</i></div>
+    </div>
+    <div class="card">
+      <div class="row"><b class="grow small">WEATHER (model estimate for your location)</b><button id="wxBtn" aria-label="Refresh weather">↻</button></div>
+      <div id="wxMain" style="font-weight:700;font-size:17px">Getting weather…</div>
+      <div id="wxSrc" class="small"></div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:9px 0">
+      <div class="row">
+        <div class="grow"><div id="hwText" style="font-weight:700">No wind component</div><div id="hwMode" class="small ok">Auto</div></div>
+        <button id="autoBtn" hidden>Auto</button>
+        <div class="step"><button id="hwDn" aria-label="Less headwind">−</button><button id="hwUp" aria-label="More headwind">+</button></div>
+      </div>
+    </div>
+    <button id="armBtn" class="big pri">ARM FOR TAKEOFF</button>
+    <div id="sensors"></div>
+  </section>
+
+  <!-- AIRCRAFT -->
+  <section class="view" id="v-ac">
+    <h1 id="acTitle">Van's RV-14A</h1>
+    <h2>Aircraft</h2>
+    <div class="card form" id="acForm"></div>
+    <h2>Planned turnback altitude (ft AGL)</h2>
+    <div class="card" id="planTbl"></div>
+    <div class="small" id="planNote"></div>
+    <h2>Measure turn loss in flight</h2>
+    <div class="card">
+      <ol class="small">
+        <li>With an instructor, at least 3,000 ft AGL. Set up the departure climb: Vy, takeoff flaps, full power.</li>
+        <li>Tap START as you pull the power to idle.</li>
+        <li>Wait 3–4 s (your real reaction time), pitch for best glide, and turn at your chosen bank.</li>
+        <li>Tap STOP when the wings are level on the reciprocal heading. Repeat in both directions and use the worst.</li>
+      </ol>
+      <div class="small">Uses GPS altitude, so allow ±30 ft. Do several trials.</div>
+      <div class="big-num" id="measNum">0 ft</div>
+      <button id="measBtn" class="big go">START</button>
+      <div class="list" id="trials"></div>
+    </div>
+    <h2>Callouts</h2>
+    <div class="card form"><div class="f"><label for="voice">Voice callouts</label><input type="checkbox" id="voice"></div>
+      <div class="f"><label>Test the voice</label><button id="voiceTest">Speak</button></div></div>
+    <button id="resetBtn" class="big dan">Reset to RV-14A defaults</button>
+  </section>
+
+  <!-- RUNWAYS -->
+  <section class="view" id="v-rw">
+    <h1>Runways</h1>
+    <div id="capCard"></div>
+    <div class="card list" id="rwList"></div>
+    <button id="rwAdd" class="big">Add runway</button>
+    <p class="small">The easiest way to add one: line up, use <b>Capture here and arm</b> on the Fly tab, take off, then save it here. Heading is TRUE, not magnetic. The selected runway is used for planning and the wind component.</p>
+  </section>
+</main>
+
+<nav>
+  <button data-v="fly" class="on">✈︎<br>Fly</button>
+  <button data-v="ac">⚙︎<br>Aircraft</button>
+  <button data-v="rw">▤<br>Runways</button>
+</nav>
+
+<!-- Arm sheet -->
+<div class="sheet" id="armSheet"><div>
+  <div class="row"><h1 class="grow" style="margin:0">Arm for takeoff</h1><button id="armClose">Cancel</button></div>
+  <h2>Saved runways</h2>
+  <div class="card list" id="armList"></div>
+  <h2>New runway: capture where you are lined up</h2>
+  <div class="card form">
+    <div class="f"><input class="wide" id="capName" placeholder="Name (e.g. KXYZ 27)"></div>
+    <div class="f"><label for="capLen">Runway length</label><input id="capLen" type="number" inputmode="numeric" value="3000"><span class="u">ft</span></div>
+  </div>
+  <button id="capBtn" class="big pri">Capture here and arm</button>
+  <div class="small" id="capMsg">Your position and the height zero are taken now. The runway heading is learned from GPS during the takeoff roll.</div>
+  <h2>Practice</h2>
+  <button id="simBtn" class="big">Simulate a departure</button>
+  <div class="small">Flies a fake straight-out climb from the selected runway at 2x speed.</div>
+</div></div>
+
+<!-- Runway editor -->
+<div class="sheet" id="rwSheet"><div>
+  <div class="row"><h1 class="grow" style="margin:0">Runway</h1><button id="rwCancel">Cancel</button><button id="rwSave" class="pri">Save</button></div>
+  <div class="card form" id="rwForm"></div>
+  <button id="rwHere" class="big">Use my current position as the threshold</button>
+</div></div>
+
+<!-- Disclaimer -->
+<div id="disc">
+  <h1>Before you use this</h1>
+  <p>This app only gives advice. It does not replace your judgement, your POH, or training with an instructor.</p>
+  <ul>
+    <li>GPS altitude and model weather can be wrong. Glide performance changes with weight, density altitude, prop setting, and how well you fly.</li>
+    <li>The numbers are only as good as the glide ratio and turn loss <b>you</b> measure in <b>your</b> airplane, at a safe altitude.</li>
+    <li>Keep the app open with the screen on during departure.</li>
+    <li>If you are not sure, land ahead. Fly the airplane first.</li>
+  </ul>
+  <button id="discOk" class="big pri">I understand</button>
+</div>
+
+<script>
+{
+// ---------- constants & storage ----------
+const FT=3.28084, KT=1.94384, G=32.174, FPS=1.68781, FPM=101.269, RE=20902231, NM=6076.12;
+const DEF={name:"Van's RV-14A",tail:"",vbg:84,gr:9.5,vy:95,roc:1500,roll:630,loss:300,bank:45,verified:false,trials:[],mFt:100,mPct:10,pmin:700,landNeed:1500};
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
+const S=load('tb.settings',{});
+S.profile={...DEF,...(S.profile||{})}; S.runways=S.runways||[]; S.voice=S.voice!==false;
+const save=()=>{try{localStorage.setItem('tb.settings',JSON.stringify(S))}catch(e){}};
+const P=()=>S.profile;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=v=>(v==null||!isFinite(v))?'--':String(Math.round(v));
+const selRwy=()=>S.runways.find(r=>r.id===S.sel)||null;
+const uid=()=>Math.random().toString(36).slice(2,10);
+
+// ---------- math (same as the iOS version) ----------
+const tas=(ias,alt)=>ias*(1+0.02*Math.max(0,alt)/1000);
+const turnR=(t,bank)=>{const v=t*FPS,b=Math.min(60,Math.max(10,bank))*Math.PI/180;return v*v/(G*Math.tan(b))};
+const climbRate=(p,da)=>p.roc*Math.max(0.25,1-0.05*Math.max(0,da)/1000);
+function evaluate(dist,hw,elev,agl,p){
+  const t=tas(p.vbg,elev+agl), gs=t+hw, r=turnR(t,p.bank);
+  if(gs<=5) return {req:Infinity,possible:false,gsBack:gs,r};
+  const eff=p.gr*gs/t, glide=(Math.max(0,dist)+r)/eff*(1+p.mPct/100);
+  return {req:Math.max(p.loss+glide+p.mFt,p.pmin),possible:true,gsBack:gs,r,eff,glide};
+}
+function statusOf(agl,res,prev){
+  if(!res.possible) return 'land';
+  if(prev==='ok'&&agl>=res.req-30) return 'ok';
+  if(agl>=res.req) return 'ok';
+  if(agl>=res.req-150) return 'near';
+  return 'land';
+}
+function planned(p,hw,da,len){
+  const credit=Math.max(0,len-p.roll); let lo=null;
+  for(let h=0;h<=5000;h+=10){
+    const a=da+h, hp=Math.max(0,tas(p.vy,a)-hw)*FPM/Math.max(1,climbRate(p,a));
+    const r=evaluate(Math.max(0,h*hp-credit),hw,da,h,p), ok=r.possible&&h>=r.req;
+    if(ok&&lo==null) lo=h;
+    if(!ok&&lo!=null) return {lo,hi:h-10};
+  }
+  return lo==null?null:{lo,hi:null};
+}
+const planText=w=>!w?'NONE':(w.hi!=null?`${fmt(w.lo)}–${fmt(w.hi)}`:fmt(w.lo));
+
+// ---------- geo ----------
+const enu=(o,p)=>({e:(p.lon-o.lon)*Math.PI/180*RE*Math.cos(o.lat*Math.PI/180),n:(p.lat-o.lat)*Math.PI/180*RE});
+const dest=(o,e,n)=>({lat:o.lat+n/RE*180/Math.PI,lon:o.lon+e/(RE*Math.cos(o.lat*Math.PI/180))*180/Math.PI});
+const circMean=a=>{const s=a.reduce((x,d)=>x+Math.sin(d*Math.PI/180),0),c=a.reduce((x,d)=>x+Math.cos(d*Math.PI/180),0);let m=Math.atan2(s,c)*180/Math.PI;return m<0?m+360:m};
+function geometry(rw,pos,known){
+  const q=enu({lat:rw.lat,lon:rw.lon},pos);
+  if(!known) return {dist:Math.hypot(q.e,q.n),rem:null};
+  const h=rw.hdg*Math.PI/180, ux=Math.sin(h), uy=Math.cos(h), along=q.e*ux+q.n*uy;
+  return {dist:Math.hypot(q.e-rw.len*ux,q.n-rw.len*uy),rem:(along>=-500&&along<rw.len)?rw.len-Math.max(0,along):null};
+}
+
+// ---------- state ----------
+const st={pos:null,armed:false,air:false,sim:false,rwy:null,known:false,newCap:false,armAlt:null,alts:[],hdgs:[],
+  agl:null,res:null,status:'off',dist:null,rem:null,hw:0,auto:true,wx:null,wxErr:null,wxBusy:false,wxAsked:false,lastCap:null,
+  meas:false,measStart:null,measLoss:0,geoErr:null};
+
+// ---------- voice & wake lock ----------
+function say(t){ if(!S.voice||!('speechSynthesis' in window)) return; try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.0;u.volume=1;speechSynthesis.speak(u)}catch(e){} }
+const unlockVoice=()=>{try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}};
+let wake=null;
+async function keepAwake(){ try{ if('wakeLock' in navigator && !wake){ wake=await navigator.wakeLock.request('screen'); wake.addEventListener('release',()=>{wake=null}); } }catch(e){} }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ keepAwake(); if(!st.wx||Date.now()-st.wx.at>600000) refreshWx(); } });
+
+// ---------- weather (Open-Meteo, no key) ----------
+function densityAlt(wx){ // from surface pressure (hPa) & temp (C)
+  if(!wx||wx.ps==null||wx.t==null) return null;
+  const pa=145366.45*(1-Math.pow(wx.ps/1013.25,0.190284));
+  return pa+120*(wx.t-(15-2*pa/1000));
+}
+function headwindFrom(wx,hdg){
+  if(!wx) return 0;
+  const sp=wx.ws||0, gu=wx.wg??sp;
+  if(sp<1&&gu<1) return 0;
+  const c=Math.cos((wx.wd-hdg)*Math.PI/180);
+  return Math.min(sp*c,gu*c); // conservative: less favourable of steady/gust
+}
+async function refreshWx(){
+  const c=st.pos||(st.rwy&&{lat:st.rwy.lat,lon:st.rwy.lon})||(selRwy()&&{lat:selRwy().lat,lon:selRwy().lon});
+  if(!c||st.wxBusy) return;
+  st.wxBusy=true; st.wxAsked=true; render();
+  try{
+    const u=`https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(4)}&longitude=${c.lon.toFixed(4)}&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure,pressure_msl&wind_speed_unit=kn`;
+    const ctl=new AbortController(); const tm=setTimeout(()=>ctl.abort(),10000);
+    const r=await fetch(u,{signal:ctl.signal,cache:'no-store'}); clearTimeout(tm);
+    if(!r.ok) throw new Error(r.status);
+    const j=(await r.json()).current;
+    st.wx={t:j.temperature_2m,ws:j.wind_speed_10m,wd:j.wind_direction_10m,wg:j.wind_gusts_10m,ps:j.surface_pressure,msl:j.pressure_msl,at:Date.now()};
+    st.wxErr=null; applyAutoWind(); recompute();
+  }catch(e){ st.wxErr=st.wx?'Refresh failed, showing the last report':'Weather unavailable (no data connection?)'; }
+  st.wxBusy=false; render();
+}
+setInterval(refreshWx,600000);
+const windHdg=()=>st.rwy?(st.known?st.rwy.hdg:null):(selRwy()?.hdg??null);
+function applyAutoWind(){ const h=windHdg(); if(st.auto&&st.wx&&h!=null) st.hw=Math.round(headwindFrom(st.wx,h)); }
+const daAt=elevFallback=>densityAlt(st.wx)??elevFallback;
+
+// ---------- planning ----------
+const planElev=()=>st.rwy?.elev??selRwy()?.elev??(st.pos?.alt??0);
+const planLen=()=>st.rwy?.len??selRwy()?.len??0;
+const plan=()=>planned(P(),st.hw,daAt(planElev()),planLen());
+
+// ---------- sensors ----------
+function onPos(g){
+  const c=g.coords;
+  process({lat:c.latitude,lon:c.longitude,acc:c.accuracy,alt:c.altitude==null?null:c.altitude*FT,
+    spd:(c.speed==null||c.speed<0)?null:c.speed*KT,crs:(c.heading==null||isNaN(c.heading))?null:c.heading});
+}
+function startGeo(){
+  if(!('geolocation' in navigator)){st.geoErr='No location on this device';return}
+  navigator.geolocation.watchPosition(g=>{st.geoErr=null;if(!st.sim)onPos(g)},
+    e=>{st.geoErr=e.code===1?'Location permission denied':'No GPS fix';render()},
+    {enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
+function process(p){
+  st.pos=p;
+  if(p.alt!=null){ st.alts.push(p.alt); if(st.alts.length>3) st.alts.shift(); }
+  if(!st.wxAsked) refreshWx();
+  if(st.meas&&st.measStart!=null){ const a=smoothAlt(); if(a!=null) st.measLoss=Math.max(st.measLoss,st.measStart-a); }
+  if(st.armed&&st.rwy){
+    if(st.armAlt==null&&p.alt!=null&&!st.air) st.armAlt=smoothAlt();
+    if(!st.known&&(p.spd??0)>25&&p.crs!=null){
+      st.hdgs.push(p.crs);
+      if(st.hdgs.length>=4){ st.rwy.hdg=circMean(st.hdgs); st.known=true; if(st.newCap) st.lastCap={...st.rwy}; applyAutoWind(); }
+    }
+    if(!st.air&&(p.spd??0)>40&&(curAgl()??0)>50) st.air=true;
+  }
+  recompute();
+}
+const smoothAlt=()=>st.alts.length?st.alts.reduce((a,b)=>a+b,0)/st.alts.length:null;
+function curAgl(){ if(st.sim) return sim.alt; const a=smoothAlt(); return (a==null||st.armAlt==null)?null:a-st.armAlt; }
+
+function recompute(){
+  if(!st.armed||!st.rwy){st.status='off';render();return}
+  st.agl=curAgl();
+  if(!st.air||st.agl==null||!st.pos){st.status='ground';st.res=null;render();return}
+  const g=geometry(st.rwy,st.pos,st.known); st.dist=g.dist; st.rem=g.rem;
+  const p=P(), res=evaluate(g.dist,st.hw,daAt(st.rwy.elev),st.agl,p); st.res=res;
+  let ns=statusOf(st.agl,res,st.status);
+  if(ns!=='ok'&&g.rem!=null&&g.rem>=p.landNeed) ns='rwy';
+  const os=st.status;
+  if(ns!==os){
+    if(ns==='ok'){say('Turnback available');navigator.vibrate?.(200)}
+    else if(os==='ok'){say('Land ahead')}
+    else if(os==='rwy'&&(ns==='land'||ns==='near')){say('Runway behind. Land ahead.')}
+  }
+  st.status=ns; render();
+}
+
+// ---------- arming ----------
+function beginArmed(){
+  st.armAlt=st.sim?0:smoothAlt(); st.hdgs=[]; st.air=false; st.armed=true; st.status='ground';
+  applyAutoWind(); keepAwake();
+  const w=plan();
+  say(w?`Armed. Turnback altitude ${Math.ceil(w.lo/50)*50} feet.`:'Armed. No turnback on this departure. Plan to land ahead.');
+  recompute();
+}
+function armSaved(rw){ st.rwy={...rw}; st.known=true; st.newCap=false; beginArmed(); }
+function armCapture(name,len){
+  const p=st.pos; if(!p||p.acc>50) return false;
+  st.rwy={id:uid(),name:name||'Captured',lat:p.lat,lon:p.lon,elev:p.alt??0,hdg:0,len};
+  st.known=false; st.newCap=true; beginArmed(); return true;
+}
+function disarm(){ stopSim(); Object.assign(st,{armed:false,air:false,rwy:null,res:null,agl:null,dist:null,rem:null,status:'off'}); render(); }
+
+// ---------- simulation ----------
+const sim={t:null,d:0,alt:0,ias:0};
+function startSim(){
+  disarm();
+  const base=selRwy()||{id:'sim',name:'Simulated',lat:st.pos?.lat??39,lon:st.pos?.lon??-95,elev:1000,hdg:0,len:4000};
+  Object.assign(sim,{d:0,alt:0,ias:0}); st.sim=true; armSaved(base);
+  sim.t=setInterval(()=>{
+    const p=P(), rw=st.rwy; if(!rw) return; const dt=1;
+    if(sim.alt<=0&&sim.ias<p.vy*0.85) sim.ias+=5*dt; else { sim.ias=p.vy; sim.alt+=climbRate(p,daAt(rw.elev)+sim.alt)/60*dt; }
+    const gs=Math.max(0,tas(sim.ias,daAt(rw.elev)+sim.alt)-st.hw); sim.d+=gs*FPS*dt;
+    const h=rw.hdg*Math.PI/180, c=dest({lat:rw.lat,lon:rw.lon},sim.d*Math.sin(h),sim.d*Math.cos(h));
+    process({lat:c.lat,lon:c.lon,acc:5,alt:rw.elev+sim.alt,spd:gs,crs:rw.hdg});
+    if(sim.alt>=2500) stopSim();
+  },500);
+}
+function stopSim(){ clearInterval(sim.t); sim.t=null; st.sim=false; }
+
+// ---------- render ----------
+const BANNER={off:['NOT ARMED','#3a3a3c'],ground:['ARMED','var(--blue)'],rwy:['LAND ON RUNWAY','var(--blue)'],land:['LAND AHEAD','var(--red)'],near:['LAND AHEAD','var(--amber)'],ok:['TURNBACK OK','var(--green)']};
+function render(){
+  const p=P(), w=plan(), b=BANNER[st.status], req=st.res?.req;
+  let sub='';
+  if(st.status==='off') sub='Line up on the runway, then tap Arm';
+  else if(st.status==='ground') sub=`${st.rwy?.name||''} • `+(w?`Turnback at ${fmt(w.lo)} ft AGL`:'No turnback window: plan to land ahead');
+  else if(st.status==='rwy') sub=`${fmt(st.rem)} ft remaining`;
+  else if(st.status==='land') sub=st.res&&!st.res.possible?'Turnback not possible':`Turnback at ${fmt(req)} ft AGL`;
+  else if(st.status==='near') sub=`Turnback in ${fmt(Math.max(0,req-st.agl))} ft`;
+  else if(st.status==='ok') sub=`+${fmt(st.agl-req)} ft margin`;
+  $('bTitle').textContent=b[0]; $('bSub').textContent=sub;
+  $('banner').style.background=b[1]; $('banner').classList.toggle('dark',st.status==='near'||st.status==='ok');
+  $('wTurn').hidden=p.verified; $('wTurn').textContent=`Turn loss not measured yet. Using the default ${fmt(p.loss)} ft.`;
+  $('wSim').hidden=!st.sim; $('wAlt').hidden=!(st.armed&&!st.sim&&st.pos&&st.pos.alt==null);
+  $('tAgl').textContent=fmt(st.agl);
+  $('tReq').textContent=st.res?(st.res.possible?fmt(req):'N/A'):'--';
+  $('tDist').textContent=st.dist==null?'--':(st.dist/NM).toFixed(2);
+  $('tGs').textContent=fmt(st.pos?.spd);
+  $('tPlan').textContent=planText(w);
+  $('tRet').textContent=fmt(st.res?.gsBack);
+  // weather
+  if(st.wx){
+    const x=st.wx, calm=(x.ws||0)<1&&(x.wg||0)<1, da=densityAlt(x);
+    const wind=calm?'Calm':`${String(Math.round(x.wd)).padStart(3,'0')}° ${Math.round(x.ws)}${x.wg>x.ws+3?'G'+Math.round(x.wg):''} kt`;
+    const parts=[wind]; if(x.t!=null) parts.push(`${Math.round(x.t)}°C`); if(x.msl!=null) parts.push((x.msl*0.02953).toFixed(2)+'"'); if(da!=null) parts.push('DA '+fmt(da));
+    $('wxMain').textContent=parts.join('  •  ');
+    $('wxSrc').textContent=`Open-Meteo • ${Math.max(0,Math.round((Date.now()-x.at)/60000))} min ago • direction is TRUE`+(st.wxBusy?' • updating…':'');
+  } else { $('wxMain').textContent=st.wxBusy?'Getting weather…':(st.pos?'No weather yet':'Waiting for GPS to get weather…'); $('wxSrc').textContent=''; }
+  if(st.wxErr) $('wxSrc').textContent=st.wxErr;
+  const hw=Math.round(st.hw);
+  $('hwText').textContent=hw===0?'No wind component':hw>0?`${hw} kt headwind on departure`:`${-hw} kt TAILWIND on departure`;
+  const mode=!st.auto?'Manual (tap Auto to use weather)':!st.wx?'Auto: waiting for weather':windHdg()==null?'Auto: select a runway (or heading is learned on the roll)':'Auto from weather (worst of steady/gust)';
+  $('hwMode').textContent=mode; $('hwMode').className='small '+(st.auto?'ok':'man');
+  $('autoBtn').hidden=st.auto||!st.wx;
+  // arm button & sensors
+  const a=$('armBtn'); a.textContent=st.armed?'DISARM':'ARM FOR TAKEOFF'; a.className='big '+(st.armed?'dan':'pri');
+  const s=[];
+  s.push(st.geoErr?`⚠︎ ${st.geoErr}`:st.pos?`GPS ±${fmt(st.pos.acc*FT)} ft`:'Waiting for GPS…');
+  if(st.pos) s.push(st.pos.alt==null?'No GPS altitude':'GPS altitude');
+  if(st.armed) s.push(st.known?`Hdg ${fmt(st.rwy.hdg)}°T`:'Hdg: learning on roll');
+  s.push(wake?'Screen kept on':'⚠︎ Screen may sleep: set Auto-Lock to Never');
+  $('sensors').innerHTML=s.map(x=>`<span>${esc(x)}</span>`).join('');
+  // measure
+  $('measNum').textContent=fmt(st.measLoss)+' ft';
+  const mb=$('measBtn'); mb.textContent=st.meas?'STOP':'START'; mb.className='big '+(st.meas?'stop':'go');
+}
+
+// ---------- aircraft form ----------
+const FIELDS=[
+  ['name','Type','',1],['tail','Tail number','',1],
+  ['vbg','Best glide','KIAS'],['gr','Glide ratio',': 1'],['vy','Climb speed (Vy)','KIAS'],['roc','Climb rate (sea level)','fpm'],
+  ['roll','Takeoff ground roll','ft'],['loss','Altitude lost in turnback','ft'],['bank','Bank angle','°'],
+  ['mFt','Extra altitude buffer','ft'],['mPct','Glide buffer','%'],['pmin','Personal minimum','ft'],['landNeed','Runway needed to land ahead','ft']];
+function drawAc(){
+  const p=P();
+  $('acTitle').textContent=p.tail||p.name;
+  $('acForm').innerHTML=FIELDS.map(([k,l,u,txt])=>`<div class="f"><label for="ac-${k}">${esc(l)}</label><input id="ac-${k}" data-k="${k}" ${txt?'':'type="number" inputmode="decimal" step="any"'} value="${esc(p[k])}">${txt?'':`<span class="u">${esc(u)}</span>`}</div>`).join('')
+    +`<div class="f"><label for="ac-ver">I measured the turn loss in flight</label><input type="checkbox" id="ac-ver" ${p.verified?'checked':''}></div>`;
+  $('voice').checked=S.voice;
+  drawPlan(); drawTrials();
+}
+function drawPlan(){
+  const p=P(), da=daAt(planElev()), len=planLen();
+  $('planTbl').innerHTML=[0,10,20].map(h=>`<div class="row" style="padding:6px 0"><span class="grow">${h?h+' kt headwind':'Calm'}</span><b>${planText(planned(p,h,da,len))}</b></div>`).join('');
+  $('planNote').textContent=`For ${selRwy()?selRwy().name:'no runway selected'} (${fmt(len)} ft) at density altitude ${fmt(da)} ft. NONE means the climb is too shallow compared with the glide back: plan to land ahead. A range means the window closes again higher up.`;
+}
+function drawTrials(){
+  const t=P().trials;
+  $('trials').innerHTML=t.map((v,i)=>`<div class="it"><div>Trial ${i+1}: <b>${fmt(v)} ft</b></div><button data-del="${i}">Delete</button></div>`).join('')
+    +(t.length?`<div class="it"><div></div><button class="pri" id="useWorst">Use worst (${fmt(Math.max(...t))} ft)</button></div>`:'');
+}
+$('acForm').addEventListener('input',e=>{
+  const k=e.target.dataset.k;
+  if(k){ const v=e.target.type==='number'?parseFloat(e.target.value):e.target.value; if(e.target.type!=='number'||isFinite(v)){P()[k]=v;save();$('acTitle').textContent=P().tail||P().name;drawPlan();render()} }
+  if(e.target.id==='ac-ver'){P().verified=e.target.checked;save();render()}
+});
+$('trials').addEventListener('click',e=>{
+  if(e.target.dataset.del!=null){P().trials.splice(+e.target.dataset.del,1);save();drawTrials()}
+  if(e.target.id==='useWorst'){P().loss=Math.max(...P().trials);P().verified=true;save();drawAc();render()}
+});
+$('measBtn').onclick=()=>{
+  if(st.meas){ st.meas=false; say(`Lost ${fmt(st.measLoss)} feet`); if(st.measLoss>0){P().trials.push(Math.round(st.measLoss));save();drawTrials()} }
+  else { st.measStart=smoothAlt(); if(st.measStart==null){say('No GPS altitude');return} st.measLoss=0; st.meas=true; say('Measuring'); }
+  render();
+};
+$('voice').onchange=e=>{S.voice=e.target.checked;save()};
+$('voiceTest').onclick=()=>{const v=S.voice;S.voice=true;say('Turnback available');S.voice=v};
+let resetArm=false;
+$('resetBtn').onclick=e=>{ if(!resetArm){resetArm=true;e.target.textContent='Tap again to reset everything on this page';setTimeout(()=>{resetArm=false;e.target.textContent='Reset to RV-14A defaults'},4000);return}
+  S.profile={...DEF,trials:[]}; save(); resetArm=false; e.target.textContent='Reset to RV-14A defaults'; drawAc(); render(); };
+
+// ---------- runways ----------
+let editing=null;
+function drawRw(){
+  $('rwList').innerHTML=S.runways.length?S.runways.map(r=>`<div class="it"><div><b>${esc(r.name)}</b>${S.sel===r.id?' ✓':''}<div class="small">${fmt(r.len)} ft • ${fmt(r.hdg)}°T • elev ${fmt(r.elev)} ft</div></div>
+    ${S.sel===r.id?'':`<button data-sel="${r.id}">Select</button>`}<button data-ed="${r.id}">Edit</button></div>`).join(''):'<div class="small">No saved runways yet.</div>';
+  const c=st.lastCap&&!S.runways.some(r=>r.id===st.lastCap.id);
+  $('capCard').innerHTML=c?`<div class="card row"><div class="grow">Last captured: <b>${esc(st.lastCap.name)}</b> (${fmt(st.lastCap.hdg)}°T)</div><button class="pri" id="saveCap">Save</button></div>`:'';
+}
+const RWF=[['name','Name',''],['len','Length','ft'],['hdg','Heading (TRUE)','°T'],['elev','Elevation','ft'],['lat','Threshold latitude',''],['lon','Threshold longitude','']];
+function openEditor(r){
+  editing={...r};
+  $('rwForm').innerHTML=RWF.map(([k,l,u])=>`<div class="f"><label for="rw-${k}">${l}</label><input id="rw-${k}" data-k="${k}" ${k==='name'?'':'type="text" inputmode="decimal"'} value="${esc(k==='lat'||k==='lon'?(+r[k]).toFixed(6):k==='name'?r[k]:Math.round(r[k]))}"><span class="u">${u}</span></div>`).join('')
+    +(S.runways.some(x=>x.id===r.id)?`<div class="f"><label>Delete this runway</label><button class="dan" id="rwDel">Delete</button></div>`:'');
+  $('rwSheet').classList.add('on');
+}
+$('rwForm').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;editing[k]=k==='name'?e.target.value:parseFloat(e.target.value)});
+$('rwForm').addEventListener('click',e=>{ if(e.target.id==='rwDel'){S.runways=S.runways.filter(x=>x.id!==editing.id); if(S.sel===editing.id)S.sel=null; save(); $('rwSheet').classList.remove('on'); drawRw(); render();} });
+$('rwCancel').onclick=()=>$('rwSheet').classList.remove('on');
+$('rwSave').onclick=()=>{
+  const r=editing; if(!['len','hdg','elev','lat','lon'].every(k=>isFinite(r[k]))) {$('rwSave').textContent='Check numbers';setTimeout(()=>$('rwSave').textContent='Save',1500);return}
+  r.hdg=((r.hdg%360)+360)%360; r.name=r.name||'Runway';
+  const i=S.runways.findIndex(x=>x.id===r.id); if(i>=0)S.runways[i]=r; else S.runways.push(r);
+  if(!S.sel)S.sel=r.id; save(); $('rwSheet').classList.remove('on'); drawRw(); applyAutoWind(); render();
+};
+$('rwHere').onclick=()=>{ if(!st.pos)return; editing.lat=st.pos.lat; editing.lon=st.pos.lon; if(st.pos.alt!=null)editing.elev=st.pos.alt; openEditor(editing); };
+$('rwAdd').onclick=()=>openEditor({id:uid(),name:'',lat:st.pos?.lat??0,lon:st.pos?.lon??0,elev:st.pos?.alt??0,hdg:0,len:3000});
+$('v-rw').addEventListener('click',e=>{
+  if(e.target.dataset.sel){S.sel=e.target.dataset.sel;save();drawRw();applyAutoWind();render()}
+  if(e.target.dataset.ed){openEditor(S.runways.find(r=>r.id===e.target.dataset.ed))}
+  if(e.target.id==='saveCap'){openEditor(st.lastCap)}
+});
+
+// ---------- arm sheet & fly controls ----------
+function openArm(){
+  $('armList').innerHTML=S.runways.length?S.runways.map(r=>`<div class="it"><div><b>${esc(r.name)}</b><div class="small">${fmt(r.len)} ft • ${fmt(r.hdg)}°T</div></div><button class="pri" data-arm="${r.id}">Arm</button></div>`).join(''):'<div class="small">No saved runways yet. Capture one below.</div>';
+  $('capMsg').className='small'; $('armSheet').classList.add('on');
+}
+$('armList').addEventListener('click',e=>{const id=e.target.dataset.arm;if(!id)return;S.sel=id;save();armSaved(S.runways.find(r=>r.id===id));$('armSheet').classList.remove('on')});
+$('armClose').onclick=()=>$('armSheet').classList.remove('on');
+$('capBtn').onclick=()=>{
+  const len=parseFloat($('capLen').value);
+  if(!isFinite(len)||len<500){$('capMsg').textContent='Enter the runway length in feet.';$('capMsg').className='small err';return}
+  if(armCapture($('capName').value.trim(),len)) $('armSheet').classList.remove('on');
+  else {$('capMsg').textContent='No good GPS fix yet. Wait for accuracy better than about 150 ft and try again.';$('capMsg').className='small err'}
+};
+$('simBtn').onclick=()=>{startSim();$('armSheet').classList.remove('on')};
+$('armBtn').onclick=()=>{ unlockVoice(); if(st.armed)disarm(); else openArm(); };
+$('hwUp').onclick=()=>{st.auto=false;st.hw=Math.min(40,st.hw+1);recompute()};
+$('hwDn').onclick=()=>{st.auto=false;st.hw=Math.max(-20,st.hw-1);recompute()};
+$('autoBtn').onclick=()=>{st.auto=true;applyAutoWind();recompute()};
+$('wxBtn').onclick=()=>refreshWx();
+
+// ---------- tabs & start ----------
+document.querySelector('nav').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));
+  if(b.dataset.v==='ac')drawAc(); if(b.dataset.v==='rw')drawRw(); scrollTo(0,0);
+});
+if(!S.accepted) $('disc').classList.add('on');
+$('discOk').onclick=()=>{S.accepted=true;save();$('disc').classList.remove('on');unlockVoice();startGeo();keepAwake()};
+if(S.accepted) startGeo();
+setInterval(render,15000);
+render();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
