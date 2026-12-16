@@ -200,6 +200,9 @@ final class FlightMonitor: NSObject, ObservableObject {
         weather?.densityAltitudeFt(fieldElevationFt: elev) ?? elev
     }
 
+    /// Elevation used to turn heights above the runway into MSL altitudes.
+    var fieldElevationFt: Double { activeRunway?.elevationFt ?? planningElevationFt }
+
     var planningDensityAltitudeFt: Double { densityAltitude(atElevation: planningElevationFt) }
 
     var windHeadingTrue: Double? {
@@ -257,7 +260,8 @@ final class FlightMonitor: NSObject, ObservableObject {
         applyAutoWind()
         let prefix = auto ? "Runway \(spokenIdent(rw.name))." : "Armed."
         if let planned = plannedTurnback {
-            callouts.say("\(prefix) Turnback altitude \(Int((planned.floorFt / 50).rounded(.up) * 50)) feet.")
+            let msl = ((planned.floorFt + rw.elevationFt) / 50).rounded(.up) * 50
+            callouts.say("\(prefix) Turnback altitude \(Int(msl)) feet.")
         } else {
             callouts.say("\(prefix) No turnback on this departure.")
         }

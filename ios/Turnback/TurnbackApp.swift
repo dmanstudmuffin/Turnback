@@ -67,19 +67,33 @@ struct NumberField: View {
     @Binding var value: Double
     var unit: String = ""
     var decimals: Int = 0
+    /// Edited as text so the box can be empty while typing; the value only changes when the text is a number.
+    @State private var text = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack {
             Text(label)
             Spacer()
-            TextField(label, value: $value, format: .number.precision(.fractionLength(0...decimals)).grouping(.never))
+            TextField(label, text: $text)
                 .keyboardType(.numbersAndPunctuation)   // allows minus sign (west longitude, tailwind)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 130)
+                .focused($focused)
+                .onAppear { text = formatted(value) }
+                .onChange(of: text) {
+                    if let v = Double(text.replacingOccurrences(of: ",", with: ".")), v.isFinite { value = v }
+                }
+                .onChange(of: focused) { if !focused { text = formatted(value) } }   // empty box -> previous value
+                .onChange(of: value) { if !focused { text = formatted(value) } }
             if !unit.isEmpty {
                 Text(unit).foregroundStyle(.secondary).frame(width: 34, alignment: .leading)
             }
         }
+    }
+
+    private func formatted(_ v: Double) -> String {
+        v.formatted(.number.precision(.fractionLength(0...decimals)).grouping(.never))
     }
 }
 

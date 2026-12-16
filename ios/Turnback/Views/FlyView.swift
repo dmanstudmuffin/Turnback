@@ -23,13 +23,16 @@ struct FlyView: View {
 
             ScrollView {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    Tile(title: "HEIGHT AGL", value: fmt(monitor.aglFt), unit: "ft")
-                    Tile(title: "NEED TO TURN", value: needText, unit: "ft AGL")
+                    Tile(title: "ALTITUDE", value: fmt(msl(monitor.aglFt)), unit: "ft MSL",
+                         sub: monitor.aglFt.map { "\(fmt($0)) ft above runway" })
+                    Tile(title: "NEED TO TURN", value: needText, unit: "ft MSL",
+                         sub: monitor.result.flatMap { $0.possible ? "\(fmt($0.requiredAGLFt)) ft AGL" : nil })
                     Tile(title: "TO RUNWAY END", value: monitor.distanceToRunwayEndFt.map { String(format: "%.2f", $0 / 6076.12) } ?? "--", unit: "nm")
                     Tile(title: "GROUNDSPEED", value: fmt(monitor.groundspeedKt), unit: "kt")
                     Tile(title: "IAS (EFIS)", value: fmt(monitor.iasKt), unit: "kt")
                     Tile(title: "CLIMB", value: fmt(monitor.climbFPM), unit: "fpm")
-                    Tile(title: "PLANNED TURN ALT", value: plannedText, unit: "ft AGL")
+                    Tile(title: "PLANNED TURN ALT", value: plannedText, unit: "ft MSL",
+                         sub: "field elev \(fmt(monitor.fieldElevationFt)) ft")
                     Tile(title: "RETURN GS", value: fmt(monitor.result?.returnGroundspeedKt), unit: "kt")
                 }
                 .padding(.bottom, 10)
@@ -56,15 +59,17 @@ struct FlyView: View {
         .onChange(of: settings.selectedRunwayID) { monitor.applyAutoWind() }
     }
 
+    private func msl(_ agl: Double?) -> Double? { agl.map { $0 + monitor.fieldElevationFt } }
+
     private var plannedText: String {
         guard let w = monitor.plannedTurnback else { return "NONE" }
-        if let c = w.ceilingFt { return "\(fmt(w.floorFt))–\(fmt(c))" }
-        return fmt(w.floorFt)
+        if let c = w.ceilingFt { return "\(fmt(msl(w.floorFt)))–\(fmt(msl(c)))" }
+        return fmt(msl(w.floorFt))
     }
 
     private var needText: String {
         guard let r = monitor.result else { return "--" }
-        return r.possible ? fmt(r.requiredAGLFt) : "N/A"
+        return r.possible ? fmt(msl(r.requiredAGLFt)) : "N/A"
     }
 }
 
@@ -91,17 +96,18 @@ struct StatusBanner: View {
     private var content: (String, String, Color) {
         let agl = monitor.aglFt ?? 0
         let req = monitor.result?.requiredAGLFt ?? 0
+        let elev = monitor.fieldElevationFt
         switch monitor.status {
         case .notArmed:
             return ("NOT ARMED", monitor.settings.autoArm ? "Arms automatically on the takeoff roll" : "Line up on the runway, then tap Arm",
                     Color(white: 0.25))
         case .onGround:
-            let planned = monitor.plannedTurnback.map { "Turnback at \(fmt($0.floorFt)) ft AGL" } ?? "No turnback window: plan to land ahead"
+            let planned = monitor.plannedTurnback.map { "Turnback at \(fmt($0.floorFt + elev)) ft MSL" } ?? "No turnback window: plan to land ahead"
             return ("ARMED", "\(monitor.activeRunway?.name ?? "")  •  \(planned)", .blue)
         case .runwayAhead:
             return ("LAND ON RUNWAY", "\(fmt(monitor.runwayRemainingAheadFt)) ft remaining", .blue)
         case .landAhead:
-            return ("LAND AHEAD", monitor.result?.possible == false ? "Turnback not possible" : "Turnback at \(fmt(req)) ft AGL", .red)
+            return ("LAND AHEAD", monitor.result?.possible == false ? "Turnback not possible" : "Turnback at \(fmt(req + elev)) ft MSL", .red)
         case .approaching:
             return ("LAND AHEAD", "Turnback in \(fmt(max(0, req - agl))) ft", .yellow)
         case .turnbackOK:
@@ -112,6 +118,7 @@ struct StatusBanner: View {
 
 struct Tile: View {
     let title: String, value: String, unit: String
+    var sub: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption.bold()).foregroundStyle(.secondary)
@@ -120,6 +127,7 @@ struct Tile: View {
                     .minimumScaleFactor(0.6).lineLimit(1)
                 Text(unit).font(.caption).foregroundStyle(.secondary)
             }
+            if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
