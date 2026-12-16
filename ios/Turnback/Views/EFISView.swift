@@ -9,6 +9,9 @@ struct EFISView: View {
         NavigationStack {
             Form {
                 Section {
+                    HStack { Text("App version"); Spacer(); Text(BuildInfo.label).foregroundStyle(.secondary) }
+                }
+                Section {
                     Toggle("Use EFIS data over Wi-Fi", isOn: $settings.efisEnabled)
                     Toggle("Send ForeFlight discovery", isOn: $settings.efisDiscovery)
                     HStack {

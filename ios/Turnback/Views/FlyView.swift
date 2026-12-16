@@ -216,6 +216,7 @@ struct SensorStatusLine: View {
             }
             Label(efisText, systemImage: "wifi")
                 .foregroundStyle(monitor.efisActive ? .green : .secondary)
+            Text(BuildInfo.label).foregroundStyle(.tertiary)
         }
         .font(.caption2).foregroundStyle(.secondary)
     }

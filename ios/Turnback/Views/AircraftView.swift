@@ -55,6 +55,8 @@ struct AircraftView: View {
 
                 Section {
                     Button("Reset to RV-14A defaults", role: .destructive) { settings.profile = AircraftProfile() }
+                } footer: {
+                    Text(BuildInfo.label)
                 }
             }
             .navigationTitle(settings.profile.tailNumber.isEmpty ? settings.profile.name : settings.profile.tailNumber)
