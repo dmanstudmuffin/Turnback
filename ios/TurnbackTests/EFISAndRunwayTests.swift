@@ -85,4 +85,11 @@ final class ForeFlightSimTests: XCTestCase {
         XCTAssertEqual(d.pitchDeg, 7.5)
         XCTAssertTrue(d.ownshipFresh)
     }
+
+    func testFlightEventsAltitudeWithStrayBracket() {
+        var d = EFISData()
+        ForeFlightSim.decode("XGPSFlight Events,-122.3,47.45,365.8),270,51.4", into: &d)
+        XCTAssertEqual(d.geoAltFt ?? 0, 1200.1, accuracy: 0.1)
+        XCTAssertEqual(d.deviceName, "Flight Events")
+    }
 }

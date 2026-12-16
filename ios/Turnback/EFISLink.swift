@@ -290,7 +290,14 @@ enum ForeFlightSim {
         let f = clean.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
         guard let head = f.first, !head.isEmpty else { return }
         d.lastRaw[String(head.prefix(4))] = String(clean.prefix(140))
-        func num(_ i: Int) -> Double? { i < f.count ? Double(f[i]).flatMap { $0.isFinite ? $0 : nil } : nil }
+        // Tolerant number reader: FlightEvents sends altitude as e.g. "365.8)" (stray bracket in its
+        // format string), so read the leading numeric part and ignore anything after it.
+        func num(_ i: Int) -> Double? {
+            guard i < f.count else { return nil }
+            var s = Substring(f[i])
+            while let c = s.last, !c.isNumber { s = s.dropLast() }
+            return Double(s).flatMap { $0.isFinite ? $0 : nil }
+        }
         if head.hasPrefix("XGPS"), let lon = num(1), let lat = num(2),
            abs(lat) <= 90, abs(lon) <= 180, !(lat == 0 && lon == 0) {
             d.messageCounts["Sim XGPS", default: 0] += 1
