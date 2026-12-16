@@ -30,6 +30,8 @@ struct EFISData: Equatable, Sendable {
     var packets = 0
     var badCRC = 0
     var messageCounts: [String: Int] = [:]
+    /// Last raw text line received per message type (simulator protocol), for troubleshooting.
+    var lastRaw: [String: String] = [:]
 
     func fresh(_ d: Date?, _ seconds: Double = 3) -> Bool { d.map { Date().timeIntervalSince($0) < seconds } ?? false }
     var ownshipFresh: Bool { fresh(lastOwnship) }
@@ -284,31 +286,32 @@ enum GDL90 {
 ///   XATT<sim>,<true heading>,<pitch>,<roll>[,...]
 enum ForeFlightSim {
     static func decode(_ line: String, into d: inout EFISData) {
-        let f = line.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-        guard let head = f.first else { return }
-        if head.hasPrefix("XGPS"), f.count >= 6,
-           let lon = Double(f[1]), let lat = Double(f[2]), let altM = Double(f[3]),
-           let trk = Double(f[4]), let gs = Double(f[5]) {
+        let clean = line.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+        let f = clean.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let head = f.first, !head.isEmpty else { return }
+        d.lastRaw[String(head.prefix(4))] = String(clean.prefix(140))
+        func num(_ i: Int) -> Double? { i < f.count ? Double(f[i]).flatMap { $0.isFinite ? $0 : nil } : nil }
+        if head.hasPrefix("XGPS"), let lon = num(1), let lat = num(2),
+           abs(lat) <= 90, abs(lon) <= 180, !(lat == 0 && lon == 0) {
             d.messageCounts["Sim XGPS", default: 0] += 1
             d.latitude = lat
             d.longitude = lon
-            d.geoAltFt = altM * 3.28084
-            d.trackTrue = trk < 0 ? trk + 360 : trk
-            d.groundspeedKt = gs * 1.94384
+            if let altM = num(3) { d.geoAltFt = altM * 3.28084 }
+            if let trk = num(4) { d.trackTrue = trk < 0 ? trk + 360 : trk.truncatingRemainder(dividingBy: 360) }
+            if let gs = num(5) { d.groundspeedKt = max(0, gs * 1.94384) }
             d.pressureAltFt = nil
             d.verticalSpeedFPM = nil
             let name = String(head.dropFirst(4))
             if !name.isEmpty { d.deviceName = name }
             d.lastOwnship = Date()
-        } else if head.hasPrefix("XATT"), f.count >= 4,
-                  let hdg = Double(f[1]), let pitch = Double(f[2]), let roll = Double(f[3]) {
+        } else if head.hasPrefix("XATT"), let hdg = num(1), let pitch = num(2), let roll = num(3) {
             d.messageCounts["Sim XATT", default: 0] += 1
             d.headingDeg = hdg < 0 ? hdg + 360 : hdg
             d.headingIsMagnetic = false
             d.pitchDeg = pitch
             d.rollDeg = roll
         } else {
-            d.messageCounts["Sim " + String(head.prefix(8)), default: 0] += 1
+            d.messageCounts["Sim " + String(head.prefix(8)) + (head.hasPrefix("XGPS") ? " (unreadable)" : ""), default: 0] += 1
         }
     }
 }

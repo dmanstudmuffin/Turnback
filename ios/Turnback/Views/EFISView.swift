@@ -58,6 +58,13 @@ struct EFISView: View {
                     row("Pitch / roll", "\(deg(monitor.efis.pitchDeg)) / \(deg(monitor.efis.rollDeg))")
                 }
 
+                if !monitor.efis.lastRaw.isEmpty {
+                    Section("Raw simulator lines (latest)") {
+                        ForEach(monitor.efis.lastRaw.sorted { $0.key < $1.key }, id: \.key) { item in
+                            Text(item.value).font(.caption.monospaced()).textSelection(.enabled)
+                        }
+                    }
+                }
                 if !monitor.efis.messageCounts.isEmpty {
                     Section("Messages received") {
                         ForEach(monitor.efis.messageCounts.sorted { $0.key < $1.key }, id: \.key) { item in row(item.key, "\(item.value)") }
