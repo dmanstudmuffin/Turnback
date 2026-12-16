@@ -3,7 +3,7 @@ import CoreLocation
 import CoreMotion
 
 /// Fuses EFIS (Wi-Fi GDL90), phone GPS and phone barometer, detects the runway,
-/// and decides LAND AHEAD vs TURNBACK OK.
+/// and decides LAND AHEAD vs TURNBACK POSSIBLE.
 @MainActor
 final class FlightMonitor: NSObject, ObservableObject {
     enum AltSource: String {
@@ -260,7 +260,7 @@ final class FlightMonitor: NSObject, ObservableObject {
         applyAutoWind()
         let prefix = auto ? "Runway \(spokenIdent(rw.name))." : "Armed."
         if let planned = plannedTurnback {
-            let msl = ((planned.floorFt + rw.elevationFt) / 50).rounded(.up) * 50
+            let msl = ((planned.floorFt + rw.elevationFt) / 10).rounded(.up) * 10
             callouts.say("\(prefix) Turnback altitude \(Int(msl)) feet.")
         } else {
             callouts.say("\(prefix) No turnback on this departure.")
@@ -380,7 +380,7 @@ final class FlightMonitor: NSObject, ObservableObject {
             }
         }
         let agl = currentAGL()
-        if !airborne, speedKt > 40, (agl ?? 0) > 50 { airborne = true }
+        if !airborne, let a = agl, (speedKt > 40 && a > 50) || a > 150 { airborne = true }
 
         // Landed: disarm, ready to auto-arm on the next takeoff.
         if airborne, speedKt < 25, let a = agl, a < 100 { disarm(); return }
@@ -452,9 +452,14 @@ final class FlightMonitor: NSObject, ObservableObject {
         runwayRemainingAheadFt = geo.remainingAheadFt
 
         let p = settings.profile
-        let res = TurnbackCalculator.evaluate(distanceToTargetFt: geo.distanceToTargetFt, headwindKt: effectiveHeadwindKt,
+        var res = TurnbackCalculator.evaluate(distanceToTargetFt: geo.distanceToTargetFt, headwindKt: effectiveHeadwindKt,
                                               fieldElevationFt: densityAltitude(atElevation: rwy.elevationFt),
                                               aglFt: agl, profile: p)
+        // Round the required altitude UP to the next 10 ft in MSL, so the display and the
+        // decision agree: it turns green exactly when the altitude reaches the number shown.
+        if res.possible {
+            res.requiredAGLFt = ((res.requiredAGLFt + rwy.elevationFt) / 10).rounded(.up) * 10 - rwy.elevationFt
+        }
         result = res
 
         var newStatus = TurnbackCalculator.status(aglFt: agl, result: res, previous: status)
@@ -468,7 +473,7 @@ final class FlightMonitor: NSObject, ObservableObject {
     private func announceTransition(from old: TurnbackStatus, to new: TurnbackStatus) {
         guard old != new else { return }
         if new == .turnbackOK {
-            callouts.say("Turnback available")
+            callouts.say("Turnback possible")
             callouts.haptic(.success)
         } else if old == .turnbackOK {
             callouts.say("Land ahead")

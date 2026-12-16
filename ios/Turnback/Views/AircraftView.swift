@@ -69,7 +69,7 @@ struct AircraftView: View {
         guard let w = TurnbackCalculator.plannedTurnback(profile: settings.profile, headwindKt: hw,
                                                          fieldElevationFt: monitor.planningDensityAltitudeFt,
                                                          runwayLengthFt: monitor.planningRunwayLengthFt) else { return "NONE" }
-        return w.ceilingFt.map { "\(fmt(w.floorFt))–\(fmt($0))" } ?? fmt(w.floorFt)
+        return w.ceilingFt.map { "\(fmt(up10(w.floorFt)))–\(fmt(down10($0)))" } ?? fmt(up10(w.floorFt))
     }
 }
 
