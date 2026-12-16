@@ -200,6 +200,18 @@ final class FlightMonitor: NSObject, ObservableObject {
         weather?.densityAltitudeFt(fieldElevationFt: elev) ?? elev
     }
 
+    /// Current altitude MSL: runway elevation + height when armed, otherwise the best live source
+    /// (EFIS pressure altitude, EFIS/sim GPS altitude, then phone GPS).
+    var altitudeMSLFt: Double? {
+        if armed, let a = aglFt { return a + fieldElevationFt }
+        if settings.efisEnabled, efis.ownshipFresh {
+            if let pa = efis.pressureAltFt { return pa }
+            if let g = efis.geoAltFt { return g }
+        }
+        if let loc = location, loc.verticalAccuracy >= 0 { return loc.altitude * 3.28084 }
+        return nil
+    }
+
     /// Elevation used to turn heights above the runway into MSL altitudes.
     var fieldElevationFt: Double { activeRunway?.elevationFt ?? planningElevationFt }
 

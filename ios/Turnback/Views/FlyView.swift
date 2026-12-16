@@ -23,8 +23,8 @@ struct FlyView: View {
 
             ScrollView {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    Tile(title: "ALTITUDE", value: fmt(msl(monitor.aglFt)), unit: "ft MSL",
-                         sub: monitor.aglFt.map { "\(fmt($0)) ft above runway" })
+                    Tile(title: "ALTITUDE", value: fmt(monitor.altitudeMSLFt), unit: "ft MSL",
+                         sub: monitor.aglFt.map { "\(fmt($0)) ft above runway" } ?? "not armed")
                     Tile(title: "NEED TO TURN", value: needText, unit: "ft MSL",
                          sub: monitor.result.flatMap { $0.possible ? "\(fmt(up10($0.requiredAGLFt))) ft AGL" : nil })
                     Tile(title: "TO RUNWAY END", value: monitor.distanceToRunwayEndFt.map { String(format: "%.2f", $0 / 6076.12) } ?? "--", unit: "nm")
